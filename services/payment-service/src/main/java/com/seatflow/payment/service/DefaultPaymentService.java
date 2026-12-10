@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 /**
  * 결제 본체
@@ -158,11 +159,8 @@ public class DefaultPaymentService implements PaymentService {
 
     private ReservationView fetchReservation(Long reservationId) {
         try {
-            ReservationView view = reservationClient.getReservation(reservationId).getData();
-            if (view == null) {
-                throw new BusinessException(PaymentErrorCode.RESERVATION_NOT_FOUND);
-            }
-            return view;
+            return Optional.ofNullable(reservationClient.getReservation(reservationId).getData())
+                    .orElseThrow(() -> new BusinessException(PaymentErrorCode.RESERVATION_NOT_FOUND));
         } catch (BusinessException e) {
             throw e;
         } catch (Exception e) {
