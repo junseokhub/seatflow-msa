@@ -62,7 +62,7 @@ public class SeatGenerationService {
             String section = grade.grade().name(); // "VIP", "R", "S"
             int capacity   = grade.capacity();
             int price      = grade.price().intValue();
-            int totalRows  = (int) Math.ceil((double) capacity / SEATS_PER_ROW);
+            int totalRows  = Math.ceilDiv(capacity, SEATS_PER_ROW);
 
             for (int rowIdx = 0; rowIdx < totalRows; rowIdx++) {
                 String seatRow    = rowLabel(rowIdx);
