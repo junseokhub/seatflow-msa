@@ -41,10 +41,8 @@ public class SeatRedisProvider {
      * 예전엔 이 메서드가 중괄호 없는 별도 키 형식을 직접 조합해서, holdAll 등이 보는 키와 서로 다른 좌석을 가리키는 버그가 있었다.
      */
     public boolean hold(String showId, Long seatId, String userId) {
-        String key = holdKey(showId, seatId);
-        Boolean result = redisTemplate.opsForValue()
-                .setIfAbsent(key, userId, HOLD_TTL_MINUTES, TimeUnit.MINUTES);
-        return Boolean.TRUE.equals(result);
+        return Boolean.TRUE.equals(redisTemplate.opsForValue()
+                .setIfAbsent(holdKey(showId, seatId), userId, HOLD_TTL_MINUTES, TimeUnit.MINUTES));
     }
 
     // 좌석 점유자 조회
