@@ -97,24 +97,15 @@ public class CouponRedisProvider {
         return Objects.requireNonNullElse(result, 0L);
     }
 
-    /** MySQL 저장 성공 후 반드시 호출
-     * @DynamicPropertySource
-        static void properties(DynamicPropertyRegistry registry) {
-            MysqlContainerSupport.registerDefaultJpaProperties(registry);
-        }
-     * 임시 마킹을 영구로 확정한다.
+    /**
+     * MySQL 저장 성공 후 반드시 호출. 임시 마킹을 영구로 확정한다.
+     *
+     * 스크립트가 0을 반환하는 경우(TTL이 이미 지나 마킹이 사라진 뒤 confirm이 뒤늦게 옴)는 따로 처리하지 않는다.
+     * 이 사용자가 재시도하면 Redis는 발급 가능으로 보고 다시 발급을 내줄 수 있지만,
+     * unique 제약(campaignId, userId)이 최후 방어선이 되어 중복 저장을 막는다.
      */
     public void confirmIssued(Long campaignId, String userId) {
-        Long result = redisTemplate.execute(
-                confirmCouponScript,
-                List.of(issuedKey(campaignId, userId)));
-        if (Objects.requireNonNullElse(result, 0L) == 0L) {
-            /*
-            * TTL이 이미 지나 마킹이 사라진 뒤 confirm이 뒤늦게 온 비정상 케이스.
-            * MySQL엔 저장됐는데 Redis 마킹이 없어진 상태라, 이 사용자가 재시도하면 Redis는 발급 가능으로 보고 다시 발급을 내줄 수 있다.
-            * unique 제약(campaignId, userId)이 최후 방어선이 되어 중복 저장을 막는다.
-             */
-        }
+        redisTemplate.execute(confirmCouponScript, List.of(issuedKey(campaignId, userId)));
     }
 
     /** 캠페인 생성 시 Redis에 재고를 초기화한다. */
