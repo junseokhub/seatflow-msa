@@ -15,12 +15,6 @@ import java.io.IOException;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
 
-/**
- * Redis pub/sub 메시지를 받아 SSE로 전달하는 컴포넌트.
- * 처음엔 그냥 받아서 흘려 보내는 것이라 skip했지만, 실제로는 (1) 메시지 파싱 실패, (2) 개별 emitter 전송
- * 실패 두 개의 실패 분기가 있다.
- * SeatSseNotifier와 거의 같은 구조다.
- */
 class SeatUpdateSubscriberTest {
 
     private SeatEmitterStore seatEmitterStore;
@@ -31,7 +25,7 @@ class SeatUpdateSubscriberTest {
     void setUp() {
         seatEmitterStore = mock(SeatEmitterStore.class);
         objectMapper = new ObjectMapper().findAndRegisterModules();
-        subscriber = new SeatUpdateSubscriber(seatEmitterStore, objectMapper);
+        subscriber = new SeatUpdateSubscriber(new SeatSseNotifier(seatEmitterStore), objectMapper);
     }
 
     private Message mockMessage(byte[] body) {
@@ -50,6 +44,21 @@ class SeatUpdateSubscriberTest {
         subscriber.onMessage(mockMessage(json.getBytes()), null);
 
         verify(emitter).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
+    @DisplayName("Redis 메시지도 종료된 연결을 건너뛰고 다음 연결에 전송한다")
+    void continuesAfterEmitterCompletes() throws IOException {
+        SseEmitter completed = new SseEmitter();
+        completed.complete();
+        SseEmitter active = mock(SseEmitter.class);
+        given(seatEmitterStore.findByShowId("show-1")).willReturn(java.util.List.of(completed, active));
+        byte[] body = objectMapper.writeValueAsBytes(new SeatStatusChangedEvent("show-1", 1L, "HELD"));
+
+        subscriber.onMessage(mockMessage(body), null);
+
+        verify(active).send(any(SseEmitter.SseEventBuilder.class));
+        verify(seatEmitterStore).remove("show-1", completed);
     }
 
     @Test

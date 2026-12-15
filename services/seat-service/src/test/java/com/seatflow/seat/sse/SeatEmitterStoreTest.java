@@ -5,6 +5,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,6 +60,36 @@ class SeatEmitterStoreTest {
         store.remove("show-1", emitter1);
 
         assertThat(store.findByShowId("show-1")).containsExactly(emitter2);
+    }
+
+    @Test
+    @DisplayName("마지막 연결이 종료되면 공연 키도 제거한다")
+    void removesShowWhenLastEmitterDisconnects() {
+        SseEmitter emitter = store.create("show-1");
+
+        store.remove("show-1", emitter);
+
+        assertThat(store).hasFieldOrPropertyWithValue("store", Map.of());
+    }
+
+    @Test
+    @DisplayName("마지막 연결 종료와 재접속이 겹쳐도 새 연결만 남는다")
+    void keepsNewEmitterDuringConcurrentReconnect() throws Exception {
+        SseEmitter current = store.create("show-1");
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            for (int i = 0; i < 100; i++) {
+                var reconnect = executor.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return store.create("show-1");
+                });
+                start.await(5, TimeUnit.SECONDS);
+                store.remove("show-1", current);
+
+                current = reconnect.get(5, TimeUnit.SECONDS);
+                assertThat(store.findByShowId("show-1")).containsExactly(current);
+            }
+        }
     }
 
     @Test

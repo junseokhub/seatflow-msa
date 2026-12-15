@@ -52,6 +52,20 @@ class SeatSseNotifierTest {
     }
 
     @Test
+    @DisplayName("목록 조회 후 종료된 연결은 제거하고 다음 연결에는 전송한다")
+    void continuesAfterEmitterCompletes() throws IOException {
+        SseEmitter completed = new SseEmitter();
+        SseEmitter active = mock(SseEmitter.class);
+        given(seatEmitterStore.findByShowId("show-1")).willReturn(java.util.List.of(completed, active));
+        completed.complete();
+
+        notifier.onSeatStatusChanged(new SeatStatusChangedEvent("show-1", 1L, "HELD"));
+
+        verify(seatEmitterStore).remove("show-1", completed);
+        verify(active).send(any(SseEmitter.SseEventBuilder.class));
+    }
+
+    @Test
     @DisplayName("한 emitter는 실패하고 다른 emitter는 성공하면, 실패한 것만 제거되고 성공한 건 그대로 유지된다")
     void onlyFailedEmitterIsRemovedAmongMultiple() throws IOException {
         SseEmitter failingEmitter = mock(SseEmitter.class);

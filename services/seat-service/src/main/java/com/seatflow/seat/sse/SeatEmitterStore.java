@@ -2,7 +2,9 @@ package com.seatflow.seat.sse;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import java.util.*;
+
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -12,13 +14,20 @@ public class SeatEmitterStore {
     private final Map<String, List<SseEmitter>> store = new ConcurrentHashMap<>();
     private static final long TIMEOUT = 30 * 60 * 1000L;
 
-    // 연결 생성 + 등록 + 생애주기 정리까지
     public SseEmitter create(String showId) {
         SseEmitter emitter = new SseEmitter(TIMEOUT);
-        store.computeIfAbsent(showId, k -> new CopyOnWriteArrayList<>()).add(emitter);
         emitter.onCompletion(() -> remove(showId, emitter));
         emitter.onTimeout(() -> remove(showId, emitter));
         emitter.onError(e -> remove(showId, emitter));
+
+        // 마지막 연결 정리와 새 연결 등록이 엇갈리지 않도록 같은 공연 키 안에서 처리한다.
+        store.compute(showId, (key, emitters) -> {
+            if (emitters == null) {
+                emitters = new CopyOnWriteArrayList<>();
+            }
+            emitters.add(emitter);
+            return emitters;
+        });
         return emitter;
     }
 
@@ -27,7 +36,9 @@ public class SeatEmitterStore {
     }
 
     public void remove(String showId, SseEmitter emitter) {
-        List<SseEmitter> list = store.get(showId);
-        if (list != null) list.remove(emitter);
+        store.computeIfPresent(showId, (key, emitters) -> {
+            emitters.remove(emitter);
+            return emitters.isEmpty() ? null : emitters;
+        });
     }
 }
